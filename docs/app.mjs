@@ -499,6 +499,10 @@ $("login-dialog").addEventListener("cancel", event => {
   if ($("submit-login").disabled) event.preventDefault();
 });
 $("logout").addEventListener("click", leave);
+window.addEventListener("storage", event => {
+  if (event.storageArea !== localStorage || (event.key !== sessionKey && event.key !== null)) return;
+  if (state.mode === "account" && state.session !== event.newValue) leave();
+});
 window.addEventListener("hashchange", () => {
   render();
   window.scrollTo(0, 0);
