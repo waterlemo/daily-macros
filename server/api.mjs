@@ -5,8 +5,6 @@ import { validWeight, weightDates, weightHistory } from "../docs/weight.mjs";
 import { createCosStore } from "./cos-store.mjs";
 
 const sessionLifetime = 30 * 24 * 60 * 60 * 1000;
-const zaotaiLifetime = 5 * 60 * 1000;
-const zaotaiScope = "zaotai-v1";
 const paths = date => ({
   settings: "settings", foods: "foods", records: "records/" + date, dayGoal: "targets/" + date
 });
@@ -53,17 +51,6 @@ function signedIn(config, authorization) {
   if (!token || Number(token[1]) <= Date.now()) return false;
   const expected = signature(config, token[1] + "." + token[2]);
   return timingSafeEqual(expected, Buffer.from(token[3], "base64url"));
-}
-
-export function zaotaiSigningKey(sessionKey) {
-  return createHmac("sha256", sessionKey).update("daily-macros:zaotai-signing:v1").digest();
-}
-
-function zaotaiSession(config, account) {
-  const expiresAt = Math.min(Number(account.split(".")[0]), Date.now() + zaotaiLifetime);
-  const payload = [zaotaiScope, expiresAt, randomBytes(16).toString("base64url")].join(".");
-  const sig = signature({ sessionKey: zaotaiSigningKey(config.sessionKey) }, payload);
-  return { session: payload + "." + sig.toString("base64url"), expiresAt };
 }
 
 function readOperation(body) {
@@ -137,16 +124,13 @@ export default {
         } });
       }
       const loggingIn = request.method === "POST" && url.pathname === "/auth/login";
-      const forZaotai = request.method === "GET" && url.pathname === "/auth/zaotai";
       const reading = request.method === "GET" && url.pathname === "/api/day";
       const writing = request.method === "POST" && url.pathname === "/api/change";
       const weight = url.pathname === "/api/weight" && ["GET", "POST"].includes(request.method);
-      if (!loggingIn && !forZaotai && !reading && !writing && !weight) throw new HttpError(404, "这个地址不存在。");
+      if (!loggingIn && !reading && !writing && !weight) throw new HttpError(404, "这个地址不存在。");
       const config = authSettings(env);
       if (loggingIn) return json(login(config, (await readBody(request)).passphrase), 200, origin);
-      const authorization = request.headers.get("Authorization");
-      if (!signedIn(config, authorization)) throw new HttpError(401, "请先用口令登录。");
-      if (forZaotai) return json(zaotaiSession(config, authorization.slice("Bearer ".length)), 200, origin);
+      if (!signedIn(config, request.headers.get("Authorization"))) throw new HttpError(401, "请先用口令登录。");
 
       const body = request.method === "POST" ? await readBody(request) : null;
       const date = body ? body.date : url.searchParams.get("date");
