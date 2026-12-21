@@ -245,8 +245,8 @@ th{color:var(--muted);font-weight:500}th:first-child{text-align:left}
 .guideHead b{font-size:14px}
 .guideHead p{font-size:12px}
 .demoPanel{background:#102f28;color:#fff;border-radius:16px;overflow:hidden;margin-top:6px}
-.demoScreen{position:relative;aspect-ratio:16/9;cursor:pointer}
-.demoScreen video,.demoScreen canvas{width:100%;height:100%;display:block}
+.demoScreen{position:relative;aspect-ratio:16/9;cursor:pointer;width:100%;display:block;border-radius:0;overflow:hidden;touch-action:manipulation}.demoScreen:disabled{opacity:1}.demoScreen:active{transform:none}.demoBar small{color:#e0ece6;white-space:nowrap;margin-right:8px;font-size:12px}
+.demoScreen canvas{width:100%;height:100%;display:block}
 .demoKind{position:absolute;top:10px;left:10px;padding:3px 8px;color:white;background:#0b241eae;font-size:12px;border-radius:7px}
 .demoBar{display:flex;align-items:center;gap:8px;padding:0 5px}
 .demoBar button{font-weight:650;min-width:50px}
@@ -1257,80 +1257,398 @@ function courseAction(a,id){
  return true
 }
 
+// Render directly into the detail card. No media element or OS playback session.
+const grids={
+ "l05": [
+  65,
+  6500
+ ],
+ "g01": [
+  70,
+  7000
+ ],
+ "s01": [
+  80,
+  8000
+ ],
+ "a02": [
+  80,
+  8000
+ ],
+ "u02": [
+  72,
+  7200
+ ],
+ "l04": [
+  47,
+  4700
+ ],
+ "mb02": [
+  93,
+  9300
+ ],
+ "v04": [
+  30,
+  3000
+ ],
+ "v05": [
+  38,
+  3800
+ ],
+ "l02": [
+  58,
+  5800
+ ],
+ "h01": [
+  80,
+  8000
+ ],
+ "q07": [
+  42,
+  4200
+ ],
+ "f04": [
+  65,
+  6500
+ ],
+ "s04": [
+  65,
+  6500
+ ],
+ "t05": [
+  43,
+  4300
+ ],
+ "l01": [
+  80,
+  8000
+ ],
+ "g04": [
+  65,
+  6500
+ ],
+ "rd03": [
+  48,
+  4800
+ ],
+ "u06": [
+  45,
+  4500
+ ],
+ "g06": [
+  45,
+  4500
+ ],
+ "e02": [
+  80,
+  8000
+ ],
+ "k01": [
+  80,
+  8000
+ ],
+ "q01": [
+  80,
+  8000
+ ],
+ "t06": [
+  43,
+  4300
+ ],
+ "rc02": [
+  45,
+  4500
+ ],
+ "l06": [
+  65,
+  6500
+ ],
+ "s05": [
+  65,
+  6500
+ ],
+ "g05": [
+  57,
+  5700
+ ],
+ "b05": [
+  45,
+  4500
+ ],
+ "o06": [
+  45,
+  4500
+ ],
+ "c01": [
+  75,
+  7500
+ ],
+ "c05": [
+  57,
+  5700
+ ],
+ "c06": [
+  67,
+  6700
+ ],
+ "s02": [
+  68,
+  6800
+ ],
+ "rd02": [
+  45,
+  4500
+ ],
+ "b04": [
+  50,
+  5000
+ ],
+ "u01": [
+  73,
+  7300
+ ],
+ "u04": [
+  57,
+  5700
+ ],
+ "a06": [
+  47,
+  4700
+ ],
+ "h02": [
+  68,
+  6800
+ ],
+ "c02": [
+  80,
+  8000
+ ],
+ "c04": [
+  77,
+  7700
+ ],
+ "c07": [
+  43,
+  4300
+ ],
+ "s03": [
+  80,
+  8000
+ ],
+ "s06": [
+  43,
+  4300
+ ],
+ "rd01": [
+  77,
+  7700
+ ],
+ "rc01": [
+  80,
+  8000
+ ],
+ "t01": [
+  80,
+  8000
+ ],
+ "t04": [
+  77,
+  7700
+ ],
+ "b01": [
+  80,
+  8000
+ ],
+ "b02": [
+  80,
+  8000
+ ],
+ "b06": [
+  42,
+  4200
+ ],
+ "f01": [
+  80,
+  8000
+ ],
+ "f02": [
+  80,
+  8000
+ ],
+ "r01": [
+  63,
+  6300
+ ],
+ "r02": [
+  80,
+  8000
+ ],
+ "r03": [
+  43,
+  4300
+ ],
+ "u03": [
+  80,
+  8000
+ ],
+ "u05": [
+  48,
+  4800
+ ],
+ "mb01": [
+  60,
+  6000
+ ],
+ "l03": [
+  80,
+  8000
+ ],
+ "a01": [
+  50,
+  5000
+ ],
+ "a04": [
+  67,
+  6700
+ ],
+ "o04": [
+  40,
+  4000
+ ],
+ "o05": [
+  45,
+  4500
+ ],
+ "g02": [
+  80,
+  8000
+ ],
+ "g03": [
+  80,
+  8000
+ ],
+ "q03": [
+  80,
+  8000
+ ],
+ "q05": [
+  68,
+  6800
+ ],
+ "q06": [
+  50,
+  5000
+ ],
+ "h05": [
+  102,
+  10200
+ ],
+ "h06": [
+  73,
+  7300
+ ],
+ "d01": [
+  80,
+  8000
+ ],
+ "d04": [
+  48,
+  4800
+ ],
+ "e03": [
+  57,
+  5700
+ ],
+ "v01": [
+  80,
+  8000
+ ],
+ "v02": [
+  55,
+  5500
+ ],
+ "cd02": [
+  43,
+  4300
+ ]
+}
+
 function clipFile(slug){
  const embedded=document.getElementById('media-'+slug)
- return embedded?'data:video/mp4;base64,'+embedded.textContent:'https://1521210941-1h11z6vowq.ap-beijing.tencentscf.com/mobile/media/'+slug+'.mp4'
+ return embedded?'data:image/webp;base64,'+embedded.textContent:'https://1521210941-dinifo88ze.ap-beijing.tencentscf.com/mobile/media/'+slug+'.webp'
 }
 function demoPanel(m){
  const slug=clips[m.id]
  return `<section class="demoPanel" aria-label="${m.name}动态示范">
- <div class="demoScreen">${slug?'<video preload="metadata" muted loop playsinline aria-label="'+m.name+'循环示范"></video>':'<canvas width="800" height="450" aria-label="'+m.name+'动作路径示意"></canvas>'}
+ <button type="button" class="demoScreen" id="toggleDemo" aria-label="继续" disabled>
+ <canvas width="${slug?384:800}" height="${slug?216:450}"></canvas>
  <span class="demoKind">${slug?'动作示范':'动态示意'}</span>
  <span class="demoNotice" role="status" hidden></span>
- </div>
- <div class="demoBar"><button id="toggleDemo" aria-label="播放">▶</button><input id="demoPos" aria-label="示范进度" type="range" min="0" max="1000" value="0" step="1"><button id="demoRate" aria-label="切换播放速度">1×</button></div>
+ </button>
+ <div class="demoBar"><button id="demoRate" aria-label="切换播放速度">1×</button><input id="demoPos" aria-label="示范进度" type="range" min="0" max="1000" value="0" step="1"><small>轻触画面暂停</small></div>
  ${slug?'':'<p class="diagramNote">'+diagrams[m.id]+'</p>'}</section>`
 }
 let stopDemo=()=>{}
 function wireDemo(m){
- const panel=$('.demoPanel'),vid=panel.querySelector('video'),cv=panel.querySelector('canvas')
- const play=$('#toggleDemo'),bar=$('#demoPos'),speed=$('#demoRate')
- let playing=false,phase=0,rate=1,frame=0,last=0,closed=false
- if(cv)drawDiagram(cv,m.id,0)
- const state=value=>{
-  playing=value
-  play.textContent=value?'Ⅱ':'▶'
-  play.setAttribute('aria-label',value?'暂停':'播放')
+ const panel=$('.demoPanel'),cv=panel.querySelector('canvas'),ctx=cv.getContext('2d')
+ const play=$('#toggleDemo'),bar=$('#demoPos'),speed=$('#demoRate'),hint=panel.querySelector('small')
+ const notice=panel.querySelector('.demoNotice'),slug=clips[m.id]
+ const image=slug?new Image():null
+ const [count,duration]=slug?grids[slug]:[0,4200]
+ let playing=false,phase=0,rate=1,frame=0,last=0,closed=false,previous=-1
+ function draw(){
+  if(!image)return drawDiagram(cv,m.id,phase)
+  const i=Math.min(count-1,Math.floor(phase*count))
+  if(i===previous)return
+  ctx.drawImage(image,i%8*384,Math.floor(i/8)*216,384,216,0,0,384,216)
+  previous=i
  }
- const tick=ms=>{
-  if(closed||!playing||!panel.isConnected)return
-  if(cv){
-   if(last)phase=(phase+Math.min(90,ms-last)*rate/4200)%1
-   drawDiagram(cv,m.id,phase)
-  }else if(vid.duration)phase=vid.currentTime/vid.duration
-  bar.value=Math.round(phase*1000);last=ms
+ function tick(ms){
+  if(closed||!playing||!sheet.open||!panel.isConnected)return
+  if(last)phase=(phase+Math.min(100,ms-last)*rate/duration)%1
+  last=ms
+  draw()
+  bar.value=Math.round(phase*1000)
   frame=requestAnimationFrame(tick)
  }
- function start(){
-  if(playing||closed)return
-  state(true);last=0
-  if(vid)vid.play().catch(()=>{if(!closed)pause()})
-  frame=requestAnimationFrame(tick)
+ function setPlaying(on){
+  playing=on
+  cancelAnimationFrame(frame)
+  last=0
+  play.setAttribute('aria-label',on?'暂停':'继续')
+  hint.textContent=on?'轻触画面暂停':'轻触画面继续'
+  if(on)frame=requestAnimationFrame(tick)
  }
- function pause(){
-  cancelAnimationFrame(frame);state(false);vid?.pause()
+ function ready(){
+  if(closed||!sheet.open||!panel.isConnected)return
+  notice.hidden=true
+  play.disabled=bar.disabled=false
+  draw()
+  setPlaying(!matchMedia('(prefers-reduced-motion: reduce)').matches)
  }
- play.onclick=()=>playing?pause():start()
- $('.demoScreen').onclick=play.onclick
- bar.oninput=()=>{
-  phase=+bar.value/1000
-  if(cv)drawDiagram(cv,m.id,phase)
-  else if(vid.duration)vid.currentTime=phase*vid.duration
- }
- speed.onclick=()=>{
-  rate=rate===1?0.5:1
-  speed.textContent=rate+'×'
-  if(vid)vid.playbackRate=rate
- }
- if(vid){
-  vid.muted=true
-  vid.src=clipFile(clips[m.id])
-  vid.onpause=()=>{if(playing)pause()}
-  vid.onerror=()=>{
-   if(closed)return
-   pause()
-   panel.querySelector('.demoNotice').hidden=false
-   panel.querySelector('.demoNotice').textContent='示范暂时无法播放，请确认已保留 mobile/media 视频目录，或查看下方图文。'
-   panel.querySelector('.demoBar').hidden=true
-  }
-  if(vid.error)vid.onerror()
- }
+ play.onclick=()=>setPlaying(!playing)
+ bar.oninput=()=>{phase=+bar.value/1000;draw()}
+ speed.onclick=()=>{rate=rate===1?0.5:1;speed.textContent=rate+'×'}
  stopDemo=()=>{
-  closed=true;pause()
-  if(vid){vid.onerror=null;vid.removeAttribute('src');vid.load()}
+  closed=true
+  cancelAnimationFrame(frame)
+  if(image){image.onload=image.onerror=null;image.removeAttribute('src')}
+  panel.remove()
   stopDemo=()=>{}
  }
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!vid?.error)start()
+ if(!image)return ready()
+ bar.disabled=true
+ notice.textContent='正在加载示范…'
+ notice.hidden=false
+ image.onload=ready
+ image.onerror=()=>{
+  if(closed)return
+  notice.textContent='示范加载失败，轻触重试'
+  play.disabled=false
+  play.setAttribute('aria-label','重试')
+  play.onclick=()=>{play.disabled=true;notice.textContent='正在加载示范…';play.onclick=()=>setPlaying(!playing);image.src=clipFile(slug)}
+ }
+ image.src=clipFile(slug)
 }
 
 let libraryOpen=false, filters={q:'',area:'',gear:'',star:false}, libraryTop=0
