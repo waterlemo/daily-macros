@@ -649,7 +649,7 @@ function alternatives(m){
 function matchMoves({q='',area='',gear='',star=false},stars=[]){
  const words=q.toLowerCase().trim().split(/\s+/)
  return movements.filter(m=>(!star||stars.includes(m.id))&&(!area||area===m.area)&&(!gear||gear===m.equipment)&&
-  words.every(w=>[m.name,m.muscle,m.assist,m.pattern,m.aliases,m.area,m.equipment,m.level,m.id].join(' ').toLowerCase().includes(w)))
+  words.every(w=>[m.name,m.muscle,m.assist,m.pattern,m.aliases,m.area,m.area+'部',m.equipment,m.level,m.id].join(' ').toLowerCase().includes(w)))
 }
 
 // Links and topics indexed by uploader and public listing. Viewing prompts are original.
@@ -1808,9 +1808,20 @@ function progressiveRows(container,rows,markup,initial=14){
 }
 function bindSearch(input,change){
  let last=input.value
- input.oninput=input.oncompositionend=e=>{
-  if(!e.isComposing&&last!==input.value){last=input.value;change(last)}
+ function sync(){
+  if(!input.isConnected||last===input.value)return
+  last=input.value
+  change(last)
  }
+ // Some keyboards commit with a composing input and no subsequent plain input.
+ input.addEventListener('input',e=>{
+  if(!e.isComposing||/[^\x00-\x7f]/.test(input.value)||!input.value)sync()
+ })
+ input.addEventListener('compositionend',()=>{
+  sync()
+  requestAnimationFrame(sync)
+ })
+ for(const event of ['search','change','blur'])input.addEventListener(event,sync)
 }
 function updateStar(button,selected,title){
  button.classList.toggle('starred',selected)
