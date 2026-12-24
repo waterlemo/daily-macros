@@ -309,6 +309,60 @@ th{color:var(--muted);font-weight:500}th:first-child{text-align:left}
 .watchDay p{margin:0 0 6px}
 @media(max-width:370px){.trainTabs button{min-width:60px;padding:0 8px}.catalogue .filterRow select{font-size:12px;padding:0 3px}.groupRow{padding:12px}.episode{margin-inline:12px}.courseCount small{font-size:11px}}
 @media(min-width:900px){.catalogue{max-width:720px;margin:auto}.collectionGrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.groupRow:nth-child(2){border:0}}
+
+.weekBudget{background:var(--fill);color:#fff;padding:17px var(--gap) 18px;border-radius:var(--radius) var(--radius) 0 0}
+.weekBudget small{color:#bcd9c9;font-size:12px}
+.weekBudget h2{font-size:21px;margin-top:2px;letter-spacing:.02em}
+.editDiet{background:var(--lime);color:#143624;font-weight:650;padding:0 13px;border-radius:14px;font-size:13px}
+.editDiet svg{width:16px}
+.budgetLine{display:flex;align-items:baseline;gap:6px;margin:13px 0 9px;font-size:12px;color:#dfefe8;flex-wrap:wrap}
+.budgetLine strong{font:650 32px/1.2 "Segoe UI",Arial,sans-serif;color:white;letter-spacing:-1px}
+.budgetLine span:last-child{margin-left:auto}
+.weekBudget .legend{column-gap:14px;row-gap:5px;color:#f3faf5}
+.weekBudget .legend span:before{margin-right:5px}
+.weekBreakdown{padding:6px var(--gap) 15px}
+.weekBreakdown .bars{margin-top:3px}
+.weekBreakdown .bars button{grid-template-rows:74px 24px;padding:6px 0}
+.weekBreakdown .bar{max-width:29px}
+.weekBreakdown .focus{margin-top:10px;padding-top:11px}
+.weekBreakdown .dietLine{color:var(--green);border-radius:10px;background:var(--quiet);padding:8px 10px}
+.methods{padding:0 16px;scroll-margin-top:12px;margin:12px 0}
+.methods summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;min-height:54px}
+.methods summary::-webkit-details-marker{display:none}
+.methods summary svg{color:var(--green)}
+.methods>summary{padding:12px 0}
+.methods>summary>svg:first-child{background:var(--mint);padding:9px;width:40px;height:40px;border-radius:13px}
+.methods>summary small{display:block;margin-top:2px}
+.methods summary svg:last-child{margin-left:auto;width:17px}
+.methods details{border-top:1px solid var(--line)}
+.methods[open]>summary svg:last-child,.method[open]>summary svg:last-child{transform:rotate(180deg)}
+.method summary b{font-size:14px}
+.method summary small{font-size:12px}
+.method p{margin:0 0 8px;color:var(--ink)}
+.method .primary{width:100%;margin:10px 0 16px}
+.methods>.link{width:100%;border-top:1px solid var(--line);border-radius:0;min-height:50px}
+.extra h3{margin:15px 0 5px;font-size:14px}
+.dietRefs{display:flex;flex-direction:column;align-items:flex-start}
+.dietRefs a,.catalogue .dietRefs a{font-size:13px;display:flex;align-items:center;min-height:40px;text-decoration:underline;text-underline-offset:3px}
+.dietInset{background:var(--quiet);color:var(--ink);padding:12px;border-radius:14px;margin:12px 0}
+.dietInset input,.dietInset select{background:var(--paper)}
+.dietInset p:last-child{margin-bottom:0}
+.dietInset label{margin-top:0}
+.dietHelp summary{font-size:14px;min-height:44px;cursor:pointer;color:var(--green);padding-top:10px}
+.dietTable th small{font-size:11px;margin-left:5px}
+.dietTable tr:last-child{font-weight:650;background:var(--quiet)}
+#modeNote,#methodHint{font-size:13px;margin:6px 0}
+@media(max-width:370px){
+ .weekBudget .legend{column-gap:8px;font-size:11px}
+ .budgetLine{font-size:11px;gap:4px}
+ .budgetLine strong{font-size:28px}
+ .dietTable{font-size:12px}
+ .dietTable th small{display:block;margin:0}
+ .method summary{gap:6px}
+ .methods{padding-inline:12px}
+ .method summary small{font-size:11px}
+ .schedule{grid-template-columns:.75fr 1fr 1.6fr 1.5fr}
+}
 </style>
 </head>
 <body>
@@ -411,6 +465,29 @@ function social(kcal, eventKcal) {
   const other = (7*kcal-eventKcal)/6;
   if (eventKcal < kcal || other < 0.8*kcal) throw new RangeError('超出聚餐示例的调配范围');
   return [{days:6,...fixed(other)}, {days:1,...fixed(eventKcal)}];
+}
+
+// An optional isocaloric exchange before the user confirms their personal totals (B1, B2).
+function carbExchange(base, fatGrams) {
+  positive(fatGrams);
+  const result=macros(base.c+fatGrams*9/4,base.p,base.f-fatGrams);
+  if(result.fatPct<20-1e-9)throw new RangeError('换算后脂肪供能低于 20%，请减少换算克数。');
+  return result;
+}
+
+// B3 permits advance budgeting. The date and energy target are user inputs.
+// Scale the user's own ratio instead of using the example's 50/25/25.
+function eventWeek(daily, eventDay, target) {
+  const base=macros(daily.c,daily.p,daily.f);
+  if(!Number.isInteger(eventDay)||eventDay<0||eventDay>6)throw new RangeError('请选择聚餐日期。');
+  if(!Number.isFinite(target)||target<=base.kcal)
+    throw new RangeError('聚餐日全天目标须高于日均目标。不跨日调配时可选弹性饮食。');
+  const other=(7*base.kcal-target)/6;
+  if(other<0.8*base.kcal-1e-8)throw new RangeError('其他六天每天调出的热量不能超过日均目标的 20%。');
+  return Array.from({length:7},(_,i)=>{
+    const scale=(i===eventDay?target:other)/base.kcal;
+    return {label:i===eventDay?'聚餐':'常规',...macros(base.c*scale,base.p*scale,base.f*scale)};
+  });
 }
 
 // Read-only adapter for 一日三量. No login data goes into a backup.
@@ -1020,7 +1097,7 @@ const h=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('
 const btn=(action,txt,style='',attrs='')=>'<button class="'+style+'" data-do="'+action+'" '+attrs+'>'+txt+'</button>'
 const fmt=(n,d=1)=>n.toLocaleString('zh-CN',{maximumFractionDigits:d})
 const names=['碳水','蛋白质','脂肪'],keys=['c','p','f'],units={kg:'g/kg/天',day:'g/天',week:'g/周'}
-const splitNames={cycle:'碳循环',even:'每天均分',custom:'自定义碳循环'}
+const splitNames={even:'均衡减脂',high:'高碳减脂',cycle:'碳循环',custom:'自定义碳循环',social:'聚餐计划',flex:'弹性饮食'}
 const weeknames='一二三四五六日',tabs={meal:'饮食',week:'周计划',lift:'训练',chart:'进度'}
 const ex={
  A:'高脚杯深蹲|3|8–12,平板哑铃卧推|3|8–12,坐姿绳索划船|3|8–12,哑铃罗马尼亚硬拉|2|8–10,死虫|2|每侧 6–10',
@@ -1050,15 +1127,18 @@ const locked=i=>log(i).food.some(m=>!m.legacyId)||Object.keys(log(i).sets).lengt
 function save(){try{localStorage.setItem(dbkey,JSON.stringify(db))}catch{storeOK=false}}
 function notify(msg){clearTimeout(timer);$('#toast').textContent=msg;$('#toast').classList.add('on');timer=setTimeout(()=>$('#toast').classList.remove('on'),2400)}
 function weekRows(p=plan()){
- const b=budget(p), graded=cycle(b.daily,p.mode==='custom'?p.custom:undefined)
- return p.order.map(i=>{
-   let j=patterns[p.count][i]
-   return {work:p.joint&&p.count===3?['推','','拉','','腿','',''][i]:presets[p.count][i],...p.mode==='even'?{...b.daily,label:'均分'}:graded[j]}
+ const {daily}=budget(p)
+ const graded=['cycle','custom'].includes(p.mode)?cycle(daily,p.mode==='custom'?p.custom:undefined):null
+ const events=p.mode==='social'?eventWeek(daily,p.eventDay,p.eventKcal):null
+ return p.order.map((i,dateIndex)=>{
+   const work=p.joint&&p.count===3?['推','','拉','','腿','',''][i]:presets[p.count][i]
+   const targets=graded?graded[patterns[p.count][i]]:events?events[dateIndex]:{...daily,label:({flex:'弹性',high:'高碳'})[p.mode]||'均分'}
+   return {work,...targets}
  })
 }
 const current=()=>weekRows()[day]
 const workName=w=>!w?'休息日':splitDays[w]?.title||(w.length===1?'全身训练 '+w:(w[0]==='上'?'上肢':'下肢')+'训练 '+w[1])
-const tag=r=>r.label==='均分'?'均分':r.label+'碳'
+const tag=r=>['高','中','低'].includes(r.label)?r.label+'碳':r.label
 const originalList=w=>splitDays[w]?splitDays[w].ids.map(id=>[exerciseIndex[id].name,'2',exerciseIndex[id].reps]):w?ex[w].split(',').map(x=>x.split('|')):[]
 const list=w=>structuredClone(db.blocks?.[key(0)]?.[w]??originalList(w))
 const totalSets=w=>list(w).reduce((s,r)=>s+Number(r[1]),0)
@@ -1068,6 +1148,103 @@ const num=(id,label,v,more='')=>`<label>${label}<input id="${id}" type="number" 
 const option=(id,v,t)=>`<option value="${id}" ${v==id?'selected':''}>${t}</option>`
 const pick=(id,obj,v)=>`<select id="${id}">${Object.entries(obj).map(([k,t])=>option(k,v,t)).join('')}</select>`
 const val=id=>$('#'+id).valueAsNumber
+
+// Personal targets stay independent from the distribution method.
+const dietSources={
+ energy:['Human Nutrition · 能量换算','https://pressbooks.oer.hawaii.edu/humannutrition2e22/chapter/5-the-role-of-lipids-in-food/'],
+ range:['Nutrition Essentials · 成人供能范围','https://pressbooks.pub/nutritionessentials/back-matter/appendix-2-dietary-reference-intake-tables/'],
+ cycle:['凯圣王 · 碳水循环上集 13:10','https://www.bilibili.com/video/BV1Gh411479A/?t=790'],
+ notes:['碳循环 · 带时间的第三方笔记','https://www.bilibili.com/opus/743548994799534087'],
+ adjust:['Geoffrey Schofield · 碳水和脂肪 02:55','https://www.youtube.com/watch?v=1fTFzmu6_DE&t=175'],
+ budget:['Helms 等 · 营养金字塔，第 17 页','https://muscleandstrengthpyramids.com/wp-content/uploads/2015/12/The-Muscle-Strength-Nutrition-Pyramid-Sample-Chapter-v1.0.pdf#page=17'],
+ balance:['中国居民膳食指南','https://dg.cnsoc.org/article/04/J4-AsD_DR3OLQMnHG0-jZA.html'],
+ review:['ISSN · 饮食与体成分','https://pubmed.ncbi.nlm.nih.gov/28630601/'],
+ fasting:['BMJ · 间歇性禁食研究综述','https://pubmed.ncbi.nlm.nih.gov/40533200/'],
+ refeed:['Campbell 等 · 补碳日研究','https://pubmed.ncbi.nlm.nih.gov/33467235/'],
+ break:['ICECAP · 饮食休息期研究','https://pubmed.ncbi.nlm.nih.gov/33587549/']
+}
+const dietMethods={
+ even:['普通少吃 · 每天均分','适合希望每天目标一致的人。先确定日均碳水、蛋白质和脂肪，七天都按同一组克数安排。减脂仍取决于总热量，选择此项不会自动降低目标。',['energy','review']],
+ high:['同热量下增加碳水','适合想多留些主食的人。可以直接填偏高碳的克数，也可以保持热量和蛋白质不变，每减少 1 g 脂肪换为 2.25 g 碳水。换算工具采用成人脂肪供能参考下限 20%，没有统一的高碳配比。',['adjust','range','energy']],
+ cycle:['2 高 · 3 中 · 2 低','适合想按训练日调整碳水的人。凯圣王示例按高、中、低三档分别分配周碳水的 50%、35%、15%，脂肪反向分配。各档再除以天数，蛋白质每天相同。也可自定份额。个别日脂肪占比可能波动较大。',['cycle','notes','energy']],
+ social:['放纵餐 · 提前分配预算','适合已确定聚餐日期的人。先填聚餐日全天热量，余下六天平分剩余周热量。衡练按你输入的碳蛋脂比例缩放，每个平日最多调出 20%。聚餐已包含在当天目标中，避免事后补偿性节食。',['budget','energy']],
+ flex:['IIFYM · 按餐预留热量','适合常换菜品、外食的人。每日克数不变，在当天总量内给指定餐次预留热量。预留额度由你决定，周计划会对照已记餐次。仍需关注蔬果、全谷物等食物搭配。',['budget','energy','balance']]
+}
+const dietTopics=[
+ ['高蛋白减脂','在固定能量下改变蛋白质占比。蛋白需求因人而异。','review'],
+ ['温和低碳与低碳高脂','减少碳水时也要考虑脂肪、纤维和训练需求。','review'],
+ ['生酮与周期生酮','持续或分阶段严格限制碳水，与普通碳循环不同。','review'],
+ ['限时进食 · 14/10、16/8','调整每天的进餐时间窗口，热量和克数需要单独规划。','fasting'],
+ ['5∶2、隔日断食与单餐制','改变进食频率或部分日期的摄入量。这里不生成禁食安排。','fasting'],
+ ['补碳日','短期调整碳水摄入量，研究中的做法与本站碳循环排法不同。','refeed'],
+ ['饮食休息期','在持续减脂期间安排一段维持期，需另估维持热量。','break'],
+ ['地中海、DASH 与中式平衡膳食','侧重食物来源、搭配与烹调方式。链接介绍中式平衡膳食。','balance'],
+ ['蛋奶素、全素与植物为主','更换食物来源时需重新核对营养，等重替换不一定等量。','balance'],
+ ['餐盘法与手掌法','用目测份量帮助搭配，不能直接得出精确克数。','balance'],
+ ['增肌、维持与身体重组','先确定训练和能量目标，再选择每天如何分配。','review']
+]
+const dietRefs=ids=>'<div class="dietRefs">'+ids.map(id=>'<a href="'+dietSources[id][1]+'" target="_blank" rel="noopener noreferrer">'+dietSources[id][0]+' ↗</a>').join('')+'</div>'
+const methodFor=mode=>dietMethods[mode==='custom'?'cycle':mode]
+function methodLibrary(){
+ return '<details class="paper methods" id="methods"><summary>'+icon('leaf')+'<span><b>饮食方法库</b><small>5 种可用方案 · 11 个延伸主题</small></span>'+icon('down')+'</summary>'+
+ Object.entries(dietMethods).map(([id,[subtitle,note,refs]])=>'<details class="method" name="method"><summary><b>'+splitNames[id]+'</b><small>'+subtitle+'</small>'+icon('down')+'</summary><p>'+note+'</p>'+dietRefs(refs)+btn('useDiet:'+id,'带入周计划 '+icon('arrow'),'primary')+'</details>').join('')+
+ '<details class="method extra"><summary><b>延伸阅读</b><small>仅供了解</small>'+icon('down')+'</summary>'+dietTopics.map(([name,description,ref])=>'<h3>'+name+'</h3><p>'+description+'</p>'+dietRefs([ref])).join('')+'</details>'+
+ btn('dietCourses','筛选饮食教学视频 '+icon('right'),'link')+'</details>'
+}
+function openMethods(){
+ if(sheet.open)sheet.close()
+ tab='lift';courseOpen=true;libraryOpen=false;activeGroup=0
+ render()
+ $('#methods').open=true
+ $('#methods').scrollIntoView({block:'start'})
+}
+function dietBasis(){
+ const p=plan(),[,note,refs]=methodFor(p.mode)
+ const intro=p.mode==='custom'?'你设置的高、中、低三档按周碳水 '+p.custom.c.map(v=>fmt(v)+'%').join(' / ')+'、周脂肪 '+p.custom.f.map(v=>fmt(v)+'%').join(' / ')+' 分配。每档分别除以 2、3、2 天，蛋白质每天相同。':note
+ dialog('source',splitNames[p.mode]+' · 计算依据','<p>'+intro+'</p><p>碳水、蛋白质每克 4 千卡，脂肪每克 9 千卡。计算使用未取整的克数。总量由你填写，示例不代表个人推荐值。</p>'+dietRefs(refs)+btn('dietCourses',icon('book')+'查看饮食课程','link'))
+}
+function dietNote(p,rows){
+ if(p.mode==='social')return '周'+weeknames[p.eventDay]+'全天 '+fmt(p.eventKcal)+' 千卡，其余六天每天 '+fmt(rows[p.eventDay===0?1:0].kcal)+' 千卡。'
+ if(p.mode==='flex'){
+  const used=sum(log().food.filter(f=>f.slot===p.flexSlot),'kcal')
+  return meals[p.flexSlot]+'预留 '+fmt(p.flexKcal)+' 千卡 · 当天该餐已记 '+fmt(used)+' 千卡'
+ }
+ if(p.mode==='high')return '碳水供能 '+fmt(400*rows[0].c/rows[0].kcal)+'% · 脂肪供能 '+fmt(rows[0].fatPct)+'%'
+ return ''
+}
+function dietTable(rows){
+ const all=rows.map((r,i)=>'<tr><th>周'+weeknames[i]+'<small>'+tag(r)+'</small></th>'+[...keys,'kcal'].map(k=>'<td>'+fmt(r[k])+'</td>').join('')+'</tr>').join('')
+ return '<table class="dietTable"><tr><th>日期</th><th>碳水 g</th><th>蛋白 g</th><th>脂肪 g</th><th>千卡</th></tr>'+all+'<tr><th>全周</th>'+[...keys,'kcal'].map(k=>'<td>'+fmt(sum(rows,k))+'</td>').join('')+'</tr></table>'
+}
+function exchangePreview(){
+ const group=$('#exchange')
+ group.hidden=draft.mode!=='high'
+ if(group.hidden)return
+ const action=$('[data-do="exchange"]'),status=$('#exchangeInfo')
+ action.disabled=true
+ status.textContent='可直接填目标克数，或用下方工具等热量换算。'
+ try{
+  const base=budget(draft).daily
+  if(!$('#shiftFat').value){
+   status.textContent='当前碳水供能 '+fmt(base.c*400/base.kcal)+'%，脂肪供能 '+fmt(base.fatPct)+'%。可直接确认或用下面的工具换算。'
+   return
+  }
+  const next=carbExchange(base,val('shiftFat'))
+  status.textContent='换算后每天碳水 '+fmt(next.c,2)+' g，脂肪 '+fmt(next.f,2)+' g。蛋白质和热量保持不变。'
+  action.disabled=false
+  return next
+ }catch(e){status.textContent=e.message}
+}
+function fillExchange(){
+ const next=exchangePreview()
+ if(!next)return
+ for(const k of ['c','f']){
+  const scale={kg:draft.kg,week:1/7,day:1}[draft[k].unit]
+  $('#'+k).value=+((next[k]/scale).toPrecision(12))
+ }
+ $('#shiftFat').value=''
+ preview()
+}
 
 // The coaching series uses some variations outside the 100-item demonstration library.
 const splitDays={
@@ -1130,7 +1307,7 @@ function coursePage(){
  const opts=(id,label,entries,value)=>'<select aria-label="'+label+'" id="'+id+'">'+option('',value,label)+entries.map(t=>option(t,value,t)).join('')+'</select>'
  return '<section class="catalogue"><div class="findMove">'+icon('search')+'<input type="search" id="courseSearch" value="'+h(courseQuery)+'" placeholder="搜课程、动作、教练或 BV 号" aria-label="搜索课程"></div>'+
  '<div class="filterRow">'+opts('courseAuthor','全部教练',['谭成义','凯圣王'],courseAuthor)+opts('courseTopic','全部主题',[...new Set(courseGroups.map(g=>g.subject))],courseTopic)+opts('courseState','进度',['已收藏','已看过','未看过'],courseState)+'</div>'+
- '<div id="courseRows"></div>'+courseFooter()+'</section>'
+ methodLibrary()+'<div id="courseRows"></div>'+courseFooter()+'</section>'
 }
 function courseFooter(){
  return '<div class="authorLinks"><a target="_blank" rel="noopener" href="https://space.bilibili.com/521903482">谭成义主页 ↗</a><a target="_blank" rel="noopener" href="https://space.bilibili.com/2100737396">凯圣王主页 ↗</a></div><p>点击标题联网看原片。看完可手动标记。搜索按 BV 号去重。关联动作根据标题和主题整理，观察重点由衡练编写。涉及疼痛、康复或补剂的课程仅作索引。</p>'
@@ -2007,14 +2184,19 @@ function mealView(){
 function range(){return '<div class="range">'+btn('prev',icon('left'),'',labelled('上一周'))+'<b>'+short(0)+' – '+short(6)+'</b>'+btn('next',icon('right'),'',labelled('下一周'))+'</div>'}
 function weekView(){
  const b=budget(plan()),rows=weekRows(),max=Math.max(...rows.map(r=>r.kcal))
- return heading('周计划',btn('edit',icon('edit')+'编辑计划','primary'))+range()+`
- <div class="two"><section class="paper block"><div class="between"><h2>${splitNames[plan().mode]}</h2>${btn('source','计算依据 '+icon('info'),'link')}</div>
- <div class="metric">${fmt(b.weekly.kcal)} <small>千卡 / 周</small></div>
- <p>日均 ${fmt(b.daily.kcal)} 千卡 · ${plan().count} 天力量训练 · ${db.weeks[key(0)]?'我的计划':'示例计划'}</p>
- ${rows.some((_,i)=>log(i).legacyGoal)?'<p>本周含一日三量记录。饮食页保留导入的历史目标，修改周计划不会覆盖它。</p>':''}
+ const note=dietNote(plan(),rows)
+ return heading('周计划',btn('methods',icon('book')+'饮食方法库','link'))+range()+`
+ <div class="two"><section class="paper weekDiet">
+ <div class="weekBudget">
+ <div class="between"><div><small>饮食计划 · ${db.weeks[key(0)]?'已设定':'示例'}</small><h2>${splitNames[plan().mode]}</h2></div>${btn('edit',icon('edit')+'调整饮食','editDiet')}</div>
+ <div class="budgetLine"><span>日均</span><strong>${fmt(b.daily.kcal)}</strong><span>千卡</span><span>全周 ${fmt(b.weekly.kcal)} 千卡</span></div>
  <div class="legend">${names.map((n,i)=>'<span class="'+tone(i)+'">'+n+' '+fmt(b.daily[keys[i]])+' g</span>').join('')}</div>
+ </div>
+ <div class="weekBreakdown">
+ <div class="between"><h3>每日分配</h3>${btn('source','计算依据 '+icon('info'),'link')}</div>
+ ${rows.some((_,i)=>log(i).legacyGoal)?'<p>饮食页保留从一日三量导入的历史目标。</p>':''}
  <div class="bars">${rows.map((r,i)=>btn('day:'+i,`<div class="bar" style="height:${r.kcal/max*100}%">${keys.map((k,j)=>'<div class="'+tone(j)+'" style="height:'+r[k]*[4,4,9][j]*100/r.kcal+'%"></div>').join('')}</div><b>${weeknames[i]}</b>`,i===day?'selected':'',labelled(short(i)+' '+fmt(r.kcal)+' 千卡'))).join('')}</div>
- <div class="focus"><b>周${weeknames[day]} · ${tag(rows[day])}日</b><span>${fmt(rows[day].kcal)} 千卡</span><p>${keys.map((k,i)=>names[i]+' '+fmt(rows[day][k])+' g').join('　')}</p></div></section>
+ <div class="focus"><b>周${weeknames[day]} · ${tag(rows[day])}日</b><span>${fmt(rows[day].kcal)} 千卡</span><p>${keys.map((k,i)=>names[i]+' '+fmt(rows[day][k])+' g').join('　')}</p>${note?'<p class="dietLine">'+note+'</p>':''}</div></div></section>
  <section class="list"><div class="between"><h2>一周安排</h2>${btn('move',icon('swap')+' 调整日期','link')}</div>
  <div class="paper">${rows.map((r,i)=>btn('day:'+i,'<b>周'+weeknames[i]+'</b><span>'+tag(r)+'</span><span>'+workName(r.work)+'</span><small>'+fmt(r.kcal,0)+' 千卡</small>','schedule '+(day===i?'selected':''),'aria-pressed="'+(day===i)+'"')).join('')}</div></section></div>`
 }
@@ -2176,9 +2358,21 @@ function commit(message){
 const ok=(a,t)=>btn(a,t,'primary')
 const error=msg=>{$('#error').textContent=msg}
 function edit(){
- dialog('edit','设定营养总量',`<p>第 1 步 / 共 2 步　·　按日均目标计算全周</p>
+ dialog('edit','饮食计划',`<p>第 1 步 / 共 2 步　·　设定个人总量</p>
+ <label>饮食方法${pick('dietMode',splitNames,draft.mode)}</label>
+ <p id="methodHint"></p>
  ${num('kg','体重（kg）',draft.kg)}<div class="entry">${keys.map((k,i)=>'<div class="unit">'+num(k,names[i],draft[k].value)+pick(k+'u',units,draft[k].unit)+'</div>').join('')}</div>
- <div id="summary"></div><p>示例值仅供试算。每公斤系数指每天每公斤体重的营养素克数。</p>`,ok('continue','确认总量，选择分配方式 '+icon('arrow')))
+ <div id="summary"></div>
+ <div id="exchange" class="dietInset" hidden><b>等热量换算 · 可选</b><p id="exchangeInfo"></p><div class="pair">${num('shiftFat','每天减少脂肪（g）','','placeholder="输入克数"')}${btn('exchange','换算并填入','border')}</div><p>每减少 1 g 脂肪，增加 2.25 g 碳水。</p></div>
+ <p>可混用每公斤每天、每天或每周克数。示例仅供试算，系统不自动扣减热量。</p>
+ <details class="dietHelp"><summary>方法说明与来源</summary><div id="editRefs"></div></details>`,ok('continue','确认总量，预览一周 '+icon('arrow')))
+ function explain(){
+  const [subtitle,note,refs]=methodFor(draft.mode)
+  $('#methodHint').textContent=draft.mode==='custom'?'自定高、中、低三档周份额':draft.mode==='high'?'保留原克数。需要增加碳水时，可在下方换算。':subtitle
+  $('#editRefs').innerHTML='<p>'+note+'</p>'+dietRefs(refs)
+ }
+ explain()
+ $('#dietMode').onchange=e=>{draft.mode=e.target.value;$('#shiftFat').value='';explain();preview()}
  keys.forEach((k,i)=>{
   $('#'+k+'u').setAttribute('aria-label',names[i]+'单位')
   $('#'+k+'u').onchange=e=>{
@@ -2195,21 +2389,29 @@ function preview(){
  $('#kg').disabled=!useKg
  draft.kg=useKg?val('kg'):(val('kg')>0?val('kg'):'')
  keys.forEach(k=>draft[k].value=val(k))
+ exchangePreview()
  const next=$('[data-do="continue"]')
  try{
  const b=budget(draft)
  $('#summary').innerHTML='<table><tr><th></th><th>碳水 g</th><th>蛋白 g</th><th>脂肪 g</th><th>千卡</th></tr>'+[b.daily,b.weekly].map((r,i)=>'<tr><th>'+(i?'全周':'日均')+'</th>'+[...keys,'kcal'].map(k=>'<td>'+fmt(r[k])+'</td>').join('')+'</tr>').join('')+'</table>'
- error('');next.disabled=false
+ const pending=draft.mode==='high'&&!!$('#shiftFat').value
+ error(pending?'请先换算并填入，或清空换算克数后继续。':'');next.disabled=pending
  }catch{$('#summary').innerHTML='';error('请填写有效正数。按体重计算时需要体重。');next.disabled=true}
 }
 function arrange(){
  dialog('arrange','安排这一周',`<p>第 2 步 / 共 2 步　·　${short(0)} – ${short(6)}</p>
  <div class="pair"><label>分配方式${pick('mode',splitNames,draft.mode)}</label><label>训练频率${pick('count',{2:'每周 2 练',3:'每周 3 练',4:'每周 4 练'},draft.count)}</label></div>
+ <p id="modeNote"></p>
+ <div id="socialFields" hidden><div class="pair"><label>聚餐日期${pick('eventDay',Object.fromEntries([...weeknames].map((w,i)=>[i,'周'+w+' · '+short(i)])),draft.eventDay??5)}</label>${num('eventKcal','当天总热量（千卡）',draft.eventKcal??'','placeholder="含聚餐"')}</div><p>日均 ${fmt(budget(draft).daily.kcal)} 千卡。其余六天平分剩余额度，三项克数按原比例调整。换训练日时聚餐日期不动。</p></div>
+ <div id="flexFields" hidden><div class="pair"><label>每天预留给${pick('flexSlot',meals,draft.flexSlot??2)}</label>${num('flexKcal','这餐预留（千卡）',draft.flexKcal??'','placeholder="计入当天"')}</div></div>
  <div id="shares">${['c','f'].map(k=>'<div class="pair">'+[0,2].map(i=>num(k+i,(i?'低':'高')+'碳日 · 周'+(k==='c'?'碳水':'脂肪')+' %',draft.custom[k][i])).join('')+'</div>').join('')}<p id="mid"></p></div>
  <div id="result"></div>`,btn('back','上一步','border')+ok('apply','应用到本周'))
+ $('#body').insertBefore($('#error'),$('#result'))
  $('#mode').onchange=e=>{draft.mode=e.target.value;check()}
  $('#count').onchange=e=>{draft.count=+e.target.value;draft.joint=false;draft.order=init.order.slice();check()}
- $$('#shares input').forEach(n=>n.oninput=check);check()
+ $$('#body input').forEach(n=>n.oninput=check)
+ $('#eventDay').onchange=$('#flexSlot').onchange=check
+ check()
 }
 function allow(p){
  const old=weekRows()
@@ -2219,6 +2421,16 @@ function allow(p){
 function check(){
  const custom=draft.mode==='custom'
  $('#shares').hidden=!custom
+ $('#socialFields').hidden=draft.mode!=='social'
+ $('#flexFields').hidden=draft.mode!=='flex'
+ $('#modeNote').textContent=({
+  even:'每天均分，全周沿用你确认的三项克数。',
+  high:'按已确认的克数每天均分。需要等热量增加碳水，可返回上一步换算。',
+  flex:'每日总量保持不变，预留餐次已包含在当天热量内。',
+  social:'请输入聚餐当天的全天热量，包含其他餐次。',
+  cycle:'凯圣王示例 · 2 高 3 中 2 低，蛋白质恒定。单日脂肪占比可能波动较大。',
+  custom:'按周克数填百分比，每日蛋白质不变。'
+ })[draft.mode]
  const apply=$('[data-do="apply"]');apply.disabled=true;error('');$('#result').innerHTML=''
  try{
  if(custom){
@@ -2228,14 +2440,25 @@ function check(){
  $('#mid').textContent='中碳日自动分得周碳水 '+fmt(draft.custom.c[1])+'% · 周脂肪 '+fmt(draft.custom.f[1])+'%'
  cycle(budget(draft).daily,draft.custom)
  }
+ if(draft.mode==='social'){
+  draft.eventDay=+$('#eventDay').value
+  draft.eventKcal=val('eventKcal')
+ }
+ if(draft.mode==='flex'){
+  draft.flexSlot=+$('#flexSlot').value
+  draft.flexKcal=val('flexKcal')
+  if(!(draft.flexKcal>0&&draft.flexKcal<budget(draft).daily.kcal))throw Error('预留热量须大于零且低于当天总热量。')
+ }
  const rows=weekRows(draft)
- $('#result').innerHTML='<table><tr><th>日期</th><th>训练</th><th>日型</th><th>千卡</th></tr>'+rows.map((r,i)=>'<tr><th>周'+weeknames[i]+'</th><td>'+workName(r.work)+'</td><td>'+tag(r)+'</td><td>'+fmt(r.kcal)+'</td></tr>').join('')+'</table><p>全周 '+fmt(sum(rows,'kcal'))+' 千卡 · 蛋白每天 '+fmt(rows[0].p)+' g</p>'+(draft.mode==='cycle'?'<p>凯圣王分配示例，单日脂肪占比可能波动较大。</p>':'')
+ const planText=draft.mode==='flex'?'每天'+meals[draft.flexSlot]+'预留 '+fmt(draft.flexKcal)+' 千卡，其他餐次合计 '+fmt(rows[0].kcal-draft.flexKcal)+' 千卡。':dietNote(draft,rows)
+ const sessions=rows.flatMap((row,i)=>row.work?['周'+weeknames[i]+' '+workName(row.work)]:[])
+ $('#result').innerHTML=(planText?'<p class="dietInset">'+planText+'</p>':'')+dietTable(rows)+'<p>'+sessions.join(' · ')+'</p><details class="dietHelp"><summary>计算依据</summary>'+dietRefs(methodFor(draft.mode)[2])+'</details>'
  allow(draft);apply.disabled=false
  }catch(e){error(e.message)}
 }
 function move(){
  const options=Object.fromEntries(weekRows().map((r,i)=>[i,'周'+weeknames[i]+' · '+workName(r.work)]))
- dialog('move','调整日期','<p>交换两天的训练和饮食目标，周总量保持不变。</p><label>原日期'+pick('from',options,day)+'</label><label>换到'+pick('to',options,(day+1)%7)+'</label><div id="result"></div>',ok('swap','确认换日'))
+ dialog('move','调整日期','<p>'+(plan().mode==='social'?'交换两天训练，聚餐仍安排在周'+weeknames[plan().eventDay]+'。':'交换两天的训练和饮食目标，周总量保持不变。')+'</p><label>原日期'+pick('from',options,day)+'</label><label>换到'+pick('to',options,(day+1)%7)+'</label><div id="result"></div>',ok('swap','确认换日'))
  function update(){
  let i=+$('#from').value,j=+$('#to').value
  draft=structuredClone(plan());[draft.order[i],draft.order[j]]=[draft.order[j],draft.order[i]]
@@ -2353,6 +2576,12 @@ function handle(action){
    offset=Math.floor(t/7);day=t-offset*7;break
  }
  case 'theme':db.theme={sun:'moon',moon:'auto',auto:'sun'}[db.theme];save();notify(themeTitle[db.theme]);break
+ case 'methods':return openMethods()
+ case 'useDiet':
+   if(!Object.hasOwn(dietMethods,id))return
+   tab='week';render();scrollTo(0,0)
+   draft=structuredClone(plan());draft.mode=id;return edit()
+ case 'exchange':return fillExchange()
  case 'edit':case 'arrange':draft=structuredClone(plan());return edit()
  case 'back':return edit()
  case 'continue':return arrange()
@@ -2360,12 +2589,9 @@ function handle(action){
    allow(draft)
    if(a==='swap')day=+$('#to').value
    if(draft.mode!=='custom')draft.custom=structuredClone(plan().custom)
-   db.weeks[key(0)]=draft;scrollTo(0,0);return commit(a==='swap'?'已交换训练和饮食目标':'本周计划已更新')
+   db.weeks[key(0)]=draft;scrollTo(0,0);return commit(a==='swap'?(draft.mode==='social'?'已交换训练，聚餐日期不变':'已交换训练和饮食目标'):'本周计划已更新')
  case 'move':return move()
- case 'source':return dialog(a,'能量如何分配',`<p>日均碳水和蛋白质每克 4 千卡，脂肪每克 9 千卡。周总量按未取整的数值计算。</p>
- <p>${plan().mode==='even'?'三项周总克数分别除以七。':plan().mode==='cycle'?'凯圣王示例按高、中、低三档分配全周碳水 50%、35%、15%，脂肪反向分配。每档分别除以 2、3、2 天，蛋白每天固定。':'你的高、中、低三档周碳水份额为 '+plan().custom.c.join(' / ')+'%，脂肪为 '+plan().custom.f.join(' / ')+'%。'}</p>
- <p>示例只演示算法，单日营养占比可能波动较大。请根据个人情况确定目标。</p>
- <a href="https://www.bilibili.com/video/BV1Gh411479A/?t=790" target="_blank" rel="noopener">凯圣王 · 碳水循环上集 13:10 ↗</a><p><a href="https://pressbooks.oer.hawaii.edu/humannutrition2e22/chapter/5-the-role-of-lipids-in-food/" target="_blank" rel="noopener">Human Nutrition · 热量换算 ↗</a></p>${btn('dietCourses',icon('book')+'查看饮食课程','link')}`)
+ case 'source':return dietBasis()
  case 'importOld':return openImport()
  case 'readCloud':return downloadOld()
  case 'archive':return backupLink()
