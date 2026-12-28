@@ -609,6 +609,43 @@ function mergeLegacy(currentDb,data){
  return {next,counts}
 }
 
+const patterns={2:[1,0,2,1,2,0,1],3:[0,2,1,2,0,1,1],4:[1,0,2,1,2,0,1]}
+
+// Storage keys use local calendar dates without zero padding (e.g. 2026-9-7).
+function weekNumber(key){
+ const [year,month,day]=key.split('-').map(Number)
+ return Date.UTC(year,month-1,day)
+}
+
+// Only saved nutrition plans are sources. Never copy a day's meals, sets or weight.
+function inheritWeek(weeks,target,training){
+ if(weeks[target])return null
+ const before=weekNumber(target)
+ let source,latest=-Infinity
+ for(const key of Object.keys(weeks)){
+  const time=weekNumber(key)
+  if(time<before&&time>latest&&weeks[key]){
+   source=key
+   latest=time
+  }
+ }
+ if(!source)return null
+ const next=structuredClone(weeks[source])
+ next.inheritedFrom=source
+ if(training){
+  // Retain the same carb day for each weekday even if workouts are prearranged.
+  const grades=next.dietPattern??patterns[next.count]
+  const aligned=[]
+  training.order.forEach((slot,i)=>{aligned[slot]=grades[next.order[i]]})
+  if(aligned.some((value,i)=>value!==patterns[training.count][i]))next.dietPattern=aligned
+  else delete next.dietPattern
+  next.count=training.count
+  next.order=training.order.slice()
+  next.joint=!!training.joint
+ }
+ return next
+}
+
 // The numeric references identify corresponding public openGym catalogue entries.
 // Some new cues adapt the Chinese CC0 text credited in media/sources.json.
 const entries=`1760|高脚杯深蹲|腿|股四头肌|臀大肌|哑铃|蹲起|入门|8–12|杯式深蹲 goblet squat|双手托住一只哑铃，贴近胸口，双脚站稳。|同时屈髋屈膝，膝盖顺着脚尖方向，稳住脚掌再站起。|脚跟抬起时减小下蹲幅度，先练徒手坐站。
@@ -1110,8 +1147,7 @@ const ex={
 }
 const themeTitle={sun:'亮色',moon:'暗色',auto:'跟随系统'}
 const presets={2:['','A','','','','B',''],3:['A','','B','','C','',''],4:['上1','下1','','上2','','下2','']}
-const patterns={2:[1,0,2,1,2,0,1],3:[0,2,1,2,0,1,1],4:[1,0,2,1,2,0,1]}
-const day0=new Date(), now=(day0.getDay()+6)%7
+let day0=new Date(), now=(day0.getDay()+6)%7
 let day=now,offset=0,tab='meal',draft,modal='',timer,storeOK=true
 const date=(i=day)=>new Date(day0.getFullYear(),day0.getMonth(),day0.getDate()-now+7*offset+i,12)
 const key=i=>[date(i).getFullYear(),date(i).getMonth()+1,date(i).getDate()].join('-')
@@ -1121,7 +1157,23 @@ const dbkey='henglian.mobile.v2'
 let db={theme:'sun',weeks:{},logs:{},user:{name:'',age:'',sex:''}}
 try{db=JSON.parse(localStorage.getItem(dbkey))||db}catch{storeOK=false}
 db.favorites??=[]
-const plan=()=>db.weeks[key(0)]||db.schedules?.[key(0)]||init
+function plan(){
+ const monday=key(0)
+ const saved=db.weeks[monday],training=db.schedules?.[monday]
+ if(saved||offset<0||!Object.keys(db.weeks).length)return saved||training||init
+ // A week with existing workouts must keep the slots those logs refer to.
+ const fixed=training||((db.blocks?.[monday]||Array.from({length:7},(_,i)=>i).some(i=>completed(i)))?init:null)
+ return inheritWeek(db.weeks,monday,fixed)||training||init
+}
+// Browsing next week is a preview. Pin an independent copy when the week
+// starts or when its first log is created, never while just looking ahead.
+function pinDiet(){
+ if(offset<0||db.weeks[key(0)])return false
+ const p=plan()
+ if(!p.inheritedFrom)return false
+ db.weeks[key(0)]=p
+ return true
+}
 const log=(i=day)=>db.logs[key(i)]||{food:[],sets:{}}
 const locked=i=>log(i).food.some(m=>!m.legacyId)||Object.keys(log(i).sets).length
 function save(){try{localStorage.setItem(dbkey,JSON.stringify(db))}catch{storeOK=false}}
@@ -1132,7 +1184,7 @@ function weekRows(p=plan()){
  const events=p.mode==='social'?eventWeek(daily,p.eventDay,p.eventKcal):null
  return p.order.map((i,dateIndex)=>{
    const work=p.joint&&p.count===3?['推','','拉','','腿','',''][i]:presets[p.count][i]
-   const targets=graded?graded[patterns[p.count][i]]:events?events[dateIndex]:{...daily,label:({flex:'弹性',high:'高碳'})[p.mode]||'均分'}
+   const targets=graded?graded[(p.dietPattern??patterns[p.count])[i]]:events?events[dateIndex]:{...daily,label:({flex:'弹性',high:'高碳'})[p.mode]||'均分'}
    return {work,...targets}
  })
 }
@@ -2040,7 +2092,7 @@ function previewPlan(){
  $('#place').parentElement.hidden=!!last||joint
  const p=structuredClone(plan()),count=joint?3:last?.count??+$('#frequency').value,home=!last&&$('#place').value==='home'
  const changed=p.count!==count||!!p.joint!==joint||!!last&&p.order.some((x,i)=>x!==last.order[i])
- if(changed){p.count=count;p.order=(last||init).order.slice()}
+ if(changed){delete p.dietPattern;p.count=count;p.order=(last||init).order.slice()}
  p.joint=joint
  const rows=weekRows(p),blocks={}
  const sessions=rows.map((r,i)=>{
@@ -2098,7 +2150,7 @@ function trainingAction(a,id){
  case 'adopt':{
   if(!trainingDraft)break
   const {p,blocks}=trainingDraft
-  if(db.weeks[key(0)])db.weeks[key(0)]=p
+  if(db.weeks[key(0)]||p.inheritedFrom)db.weeks[key(0)]=p
   else{db.schedules??={};db.schedules[key(0)]=p}
   db.blocks??={};db.blocks[key(0)]=blocks
   if(!current().work)day=trainDays().find(i=>i>=day)??trainDays()[0]
@@ -2151,11 +2203,22 @@ function intakeRing(r,food,k,i){
  <div class="balance${over?' over':''}">${over?'超出': '剩余'} ${fmt(Math.abs(rest),2)} g</div>
  </div>`
 }
+function dietStatus(edit=false){
+ const p=plan()
+ if(p.inheritedFrom){
+  if(p.inheritedFrom===key(-7))return edit?'沿用上周 · 调整':'沿用上周'
+  if(edit)return '沿用之前目标 · 调整'
+  const [,m,d]=p.inheritedFrom.split('-')
+  return '沿用 '+m+'月'+d+'日 当周'
+ }
+ if(edit)return db.weeks[key(0)]?'调整目标':'示例目标 · 去设置'
+ return db.weeks[key(0)]?'已设定':'示例'
+}
 function hero(){
  const r=log().legacyGoal||current(),food=log().food,eaten=sum(food,'kcal'),left=Math.round((r.kcal-eaten)*100)/100
  const goal=consumed?eaten:left
  return `<section class="hero ${consumed?'used':'left'}" aria-label="营养目标">
- ${log().legacyGoal?'<div class="between" style="min-height:44px"><span class="kind">'+(r.defaultUsed?'导出时默认目标':'历史目标')+'</span><span>来自一日三量</span></div>':`<div class="between">${btn('source','<span class="kind">'+tag(r)+'日</span>'+icon('info'),'why',labelled(tag(r)+'日，查看计算依据'))}${btn('edit',(db.weeks[key(0)]?'调整目标':'示例目标 · 去设置')+icon('right'),'editlink')}</div>`}
+ ${log().legacyGoal?'<div class="between" style="min-height:44px"><span class="kind">'+(r.defaultUsed?'导出时默认目标':'历史目标')+'</span><span>来自一日三量</span></div>':`<div class="between">${btn('source','<span class="kind">'+tag(r)+'日</span>'+icon('info'),'why',labelled(tag(r)+'日，查看计算依据'))}${btn('edit',dietStatus(true)+icon('right'),'editlink')}</div>`}
  <div class="energy"><div><div class="caption">${consumed?'已摄入':goal<0?'已超出':'剩余热量'} · 千卡</div>
  <strong>${rounded(goal)}</strong></div>
  <div class="caption">${consumed?(left<0?'超出 ':'剩余 ')+rounded(left):'已吃 '+fmt(eaten)}<br>目标 ${fmt(r.kcal)}</div></div>
@@ -2188,7 +2251,7 @@ function weekView(){
  return heading('周计划',btn('methods',icon('book')+'饮食方法库','link'))+range()+`
  <div class="two"><section class="paper weekDiet">
  <div class="weekBudget">
- <div class="between"><div><small>饮食计划 · ${db.weeks[key(0)]?'已设定':'示例'}</small><h2>${splitNames[plan().mode]}</h2></div>${btn('edit',icon('edit')+'调整饮食','editDiet')}</div>
+ <div class="between"><div><small>饮食计划 · ${dietStatus()}</small><h2>${splitNames[plan().mode]}</h2></div>${btn('edit',icon('edit')+'调整饮食','editDiet')}</div>
  <div class="budgetLine"><span>日均</span><strong>${fmt(b.daily.kcal)}</strong><span>千卡</span><span>全周 ${fmt(b.weekly.kcal)} 千卡</span></div>
  <div class="legend">${names.map((n,i)=>'<span class="'+tone(i)+'">'+n+' '+fmt(b.daily[keys[i]])+' g</span>').join('')}</div>
  </div>
@@ -2329,6 +2392,7 @@ function updateStar(button,selected,title){
  button.setAttribute('aria-label',(selected?'取消收藏':'收藏')+title)
 }
 function render(){
+ if(offset===0&&pinDiet()&&storeOK)save()
  stopRows()
  const mode=db.theme,dark=mode==='moon'||(mode==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches)
  if(document.documentElement.dataset.dark!==String(dark))document.documentElement.dataset.dark=dark
@@ -2408,7 +2472,7 @@ function arrange(){
  <div id="result"></div>`,btn('back','上一步','border')+ok('apply','应用到本周'))
  $('#body').insertBefore($('#error'),$('#result'))
  $('#mode').onchange=e=>{draft.mode=e.target.value;check()}
- $('#count').onchange=e=>{draft.count=+e.target.value;draft.joint=false;draft.order=init.order.slice();check()}
+ $('#count').onchange=e=>{draft.count=+e.target.value;delete draft.dietPattern;draft.joint=false;draft.order=init.order.slice();check()}
  $$('#body input').forEach(n=>n.oninput=check)
  $('#eventDay').onchange=$('#flexSlot').onchange=check
  check()
@@ -2469,7 +2533,7 @@ function move(){
  }
  $('#from').onchange=$('#to').onchange=update;update()
 }
-function writeLog(l,msg){db.logs[key()]=l;commit(msg)}
+function writeLog(l,msg){pinDiet();db.logs[key()]=l;commit(msg)}
 let until=0, tickTimer
 function updateClock(){
  const left=Math.max(0,Math.ceil((until-Date.now())/1000))
@@ -2589,6 +2653,7 @@ function handle(action){
    allow(draft)
    if(a==='swap')day=+$('#to').value
    if(draft.mode!=='custom')draft.custom=structuredClone(plan().custom)
+   delete draft.inheritedFrom
    db.weeks[key(0)]=draft;scrollTo(0,0);return commit(a==='swap'?(draft.mode==='social'?'已交换训练，聚餐日期不变':'已交换训练和饮食目标'):'本周计划已更新')
  case 'move':return move()
  case 'source':return dietBasis()
@@ -2693,13 +2758,40 @@ function handle(action){
  }
  render()
 }
-sheet.addEventListener('close',()=>{if(!sheet.open)stopDemo()})
+// Rebase a long-lived mobile tab on local midnight, including after sleep.
+// An open editor stays on its original date until the user saves or closes it.
+let dayTimer
+function checkCalendar(){
+ clearTimeout(dayTimer)
+ const today=new Date()
+ const tomorrow=new Date(today.getFullYear(),today.getMonth(),today.getDate()+1)
+ dayTimer=setTimeout(checkCalendar,tomorrow-today+100)
+ if(sheet.open||today.toDateString()===day0.toDateString())return
+ const following=onToday(),selected=date()
+ const shift=Math.round((Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())-Date.UTC(day0.getFullYear(),day0.getMonth(),day0.getDate()))/86400000)
+ const relative=offset*7+day-now-shift
+ day0=today;now=(today.getDay()+6)%7
+ offset=following?0:Math.floor((relative+now)/7)
+ day=following?now:(selected.getDay()+6)%7
+ // Another tab may have saved a plan while this one was in the background.
+ if(storeOK){
+  try{
+   const latest=localStorage.getItem(dbkey)
+   if(latest){db=JSON.parse(latest);db.favorites??=[]}
+  }catch{storeOK=false}
+ }
+ render()
+}
+window.addEventListener('pageshow',checkCalendar)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkCalendar()})
+sheet.addEventListener('close',()=>{if(!sheet.open){stopDemo();checkCalendar()}})
 sheet.addEventListener('click',e=>{if(e.target===sheet)sheet.close()})
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-do]')
  if(b&&!b.disabled)handle(b.dataset.do)
 })
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',render)
+checkCalendar()
 render()
 
 let candidate=null,importAbort=null
